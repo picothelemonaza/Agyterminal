@@ -356,10 +356,40 @@
     const uploadStatus = document.getElementById('uploadStatus');
     const sessionTag = document.getElementById('sessionTag');
 
-    let conversationId = '';
+    const STORAGE_CONV_KEY = 'agyterminal_conv_id';
+    const STORAGE_MSGS_KEY = 'agyterminal_messages';
+
+    let conversationId = localStorage.getItem(STORAGE_CONV_KEY) || '';
+    let chatHistory = [];
+    try {
+      chatHistory = JSON.parse(localStorage.getItem(STORAGE_MSGS_KEY) || '[]');
+      if (!Array.isArray(chatHistory)) chatHistory = [];
+    } catch {
+      chatHistory = [];
+    }
     let attachedFiles = []; // { name, path, isImage, url }
     let abortCtrl = null;
     let isBusy = false;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_CONV_KEY, conversationId || '');
+        localStorage.setItem(STORAGE_MSGS_KEY, JSON.stringify(chatHistory.slice(-200)));
+      } catch {}
+    }
+
+    function restoreHistory() {
+      if (conversationId) {
+        sessionTag.textContent = `ID: ${conversationId.slice(0, 8)}`;
+      }
+      if (chatHistory.length > 0) {
+        streamEl.innerHTML = '';
+        for (const m of chatHistory) {
+          renderMessageEl(m.role, m.text, m.files || []);
+        }
+        scrollBottom();
+      }
+    }
 
     function autoResize() {
       inputEl.style.height = '44px';
@@ -451,7 +481,7 @@
       if (e.dataTransfer?.files?.length) uploadAndAttach(e.dataTransfer.files);
     });
 
-    function appendMessage(role, text, files = []) {
+    function renderMessageEl(role, text, files = []) {
       const div = document.createElement('div');
       div.className = `msg ${role}`;
       div.textContent = text;
@@ -479,6 +509,15 @@
       return div;
     }
 
+    function appendMessage(role, text, files = []) {
+      const entry = { role, text, files };
+      chatHistory.push(entry);
+      saveState();
+      const div = renderMessageEl(role, text, files);
+      div._entry = entry;
+      return div;
+    }
+
     function setBusy(busy) {
       isBusy = busy;
       sendBtn.textContent = busy ? 'Dừng' : 'Gửi';
@@ -502,9 +541,11 @@
     function newSession() {
       if (isBusy && abortCtrl) abortCtrl.abort();
       conversationId = '';
+      chatHistory = [];
+      saveState();
       sessionTag.textContent = 'Phiên mới';
       streamEl.innerHTML = '';
-      appendMessage('ai', 'Đã tạo phiên Termux · Agy mới.');
+      renderMessageEl('ai', 'Đã tạo phiên Termux · Agy mới.');
     }
 
     async function runTermuxBash(cmd) {
@@ -523,6 +564,7 @@
       } catch (e) {
         outEl.textContent = `$ ${cmd}\nLỗi: ${e.message}`;
       } finally {
+        if (outEl._entry) { outEl._entry.text = outEl.textContent; saveState(); }
         setBusy(false);
         scrollBottom();
       }
@@ -580,10 +622,12 @@
               if (obj.conversationId) {
                 conversationId = obj.conversationId;
                 sessionTag.textContent = `ID: ${conversationId.slice(0, 8)}`;
+                saveState();
               }
               if (obj.text) {
                 fullText += obj.text;
                 aiEl.textContent = fullText;
+                if (aiEl._entry) aiEl._entry.text = fullText;
                 scrollBottom();
               }
             } catch {}
@@ -597,6 +641,7 @@
           aiEl.textContent = 'Lỗi: ' + e.message;
         }
       } finally {
+        if (aiEl._entry) { aiEl._entry.text = aiEl.textContent; saveState(); }
         abortCtrl = null;
         setBusy(false);
         scrollBottom();
@@ -609,6 +654,8 @@
         if (!isBusy) sendMessage();
       }
     });
+
+    restoreHistory();
   </script>
 </body>
 </html>
