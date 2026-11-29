@@ -29,14 +29,14 @@ function sanitizeFilename(name) {
   return base.replace(/[^\p{L}\p{N}._\- ]/gu, '_').trim() || `file_${Date.now()}`;
 }
 
-function readBody(req, maxBytes = 50 * 1024 * 1024) {
+function readBody(req, maxBytes = 200 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
     req.on('data', (chunk) => {
       total += chunk.length;
       if (total > maxBytes) {
-        reject(new Error('File quá lớn (tối đa 50MB).'));
+        reject(new Error('File quá lớn (tối đa 200MB/file).'));
         req.destroy();
         return;
       }
@@ -105,10 +105,10 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
-    // 1c. Chat with Agy (headless SSE streaming)
+    // 1c. Chat with Agy (headless SSE streaming, 1:1 multi-turn with --resume)
     if (req.method === 'POST' && pathname === '/api/chat') {
-      const raw = await readBody(req, 2 * 1024 * 1024);
-      const { message, attachments = [], model = '' } = JSON.parse(raw.toString('utf8') || '{}');
+      const raw = await readBody(req, 5 * 1024 * 1024);
+      const { message, attachments = [], model = '', conversationId = '' } = JSON.parse(raw.toString('utf8') || '{}');
       const msg = String(message || '').trim();
       if (!msg && attachments.length === 0) {
         return sendJson(res, 400, { ok: false, error: 'Chưa nhập tin nhắn.' });
@@ -116,7 +116,7 @@ const server = http.createServer(async (req, res) => {
 
       const attachBlock =
         Array.isArray(attachments) && attachments.length > 0
-          ? `\n\n[Đính kèm file/ảnh trong Termux để đọc]:\n${attachments.map((p) => `- ${p}`).join('\n')}`
+          ? `\n\n[Đính kèm ${attachments.length} file trong Termux để đọc]:\n${attachments.map((p) => `- ${p}`).join('\n')}`
           : '';
       const fullPrompt = `${msg}${attachBlock}`.trim();
 
@@ -127,12 +127,14 @@ const server = http.createServer(async (req, res) => {
       });
 
       const args = ['--output-format', 'stream-json'];
+      if (conversationId) args.push('--resume', String(conversationId));
       if (model) args.push('--model', String(model));
       args.push('--print', fullPrompt);
 
       const child = spawn('agy', args, { cwd: HOME_DIR, stdio: ['ignore', 'pipe', 'pipe'] });
       let buf = '';
       let sentAny = false;
+      let sentConvId = false;
 
       const sendEvent = (obj) => {
         if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`);
@@ -147,6 +149,11 @@ const server = http.createServer(async (req, res) => {
           if (!trimmed) continue;
           try {
             const ev = JSON.parse(trimmed);
+            const cid = ev?.conversation_id || ev?.session_id || ev?.result?.conversation_id;
+            if (cid && !sentConvId) {
+              sentConvId = true;
+              sendEvent({ conversationId: cid });
+            }
             if (ev?.step_type === 'agent_response' && ev?.step_update?.text_delta) {
               sentAny = true;
               sendEvent({ text: ev.step_update.text_delta });
