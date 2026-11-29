@@ -235,6 +235,74 @@
       object-fit: contain;
       border-radius: 8px;
     }
+    .chat-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.92rem;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #0284c7;
+      color: #ffffff;
+    }
+    .msg.ai {
+      align-self: flex-start;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .attach-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .attach-chip {
+      font-size: 0.8rem;
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 999px;
+      padding: 4px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .attach-chip button {
+      background: transparent;
+      color: #fca5a5;
+      padding: 0 2px;
+      font-size: 0.85rem;
+    }
+    textarea {
+      flex: 1;
+      min-width: 180px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.94rem;
+      font-family: inherit;
+      resize: vertical;
+      min-height: 44px;
+      max-height: 140px;
+    }
   </style>
 </head>
 <body>
@@ -243,6 +311,23 @@
       <h1>📱 Termux GUI <span class="badge">Localhost đang chạy</span></h1>
       <div class="sub" style="margin:0" id="infoText">Đang tải thông tin Termux...</div>
     </header>
+
+    <!-- 0. Terminal Chat nhắn tin trực tiếp với Agy -->
+    <section class="card">
+      <h2>
+        <span>💬 Nhắn tin Termux / Agy</span>
+        <button class="btn-secondary btn-sm" onclick="clearChat()">🧹 Xóa khung chat</button>
+      </h2>
+      <p class="sub">Nhắn tin trực tiếp với Agy ngay trên web. Có thể bấm <b>📎 Đính kèm vào chat</b> ở mục File/Ảnh bên dưới để Agy đọc file hoặc xem ảnh.</p>
+      <div id="chatBox" class="chat-box">
+        <div class="msg ai">Chào bạn! Nhập tin nhắn bên dưới để trò chuyện hoặc sai việc cho Agy trên Termux.</div>
+      </div>
+      <div id="attachBar" class="attach-bar"></div>
+      <div class="row" style="align-items:flex-end;">
+        <textarea id="chatInput" rows="2" placeholder="Nhập tin nhắn gửi Agy... (Enter để gửi, Shift+Enter xuống dòng)"></textarea>
+        <button id="btnSendChat" class="btn-green" onclick="sendChat()">➤ Gửi</button>
+      </div>
+    </section>
 
     <!-- 1. Kiểm tra Usage Agy -->
     <section class="card">
@@ -424,6 +509,12 @@
           const actions = document.createElement('div');
           actions.className = 'row';
 
+          const btnAttach = document.createElement('button');
+          btnAttach.className = 'btn-green btn-sm';
+          btnAttach.textContent = '📎 Đính kèm chat';
+          btnAttach.onclick = () => addAttachment(f.path, f.name);
+          actions.appendChild(btnAttach);
+
           const btnCopy = document.createElement('button');
           btnCopy.className = 'btn-sm';
           btnCopy.textContent = '📋 Copy đường dẫn';
@@ -510,6 +601,112 @@
         btn.disabled = false;
       }
     }
+
+    const attachedFiles = [];
+
+    function renderAttachments() {
+      const bar = document.getElementById('attachBar');
+      bar.innerHTML = '';
+      attachedFiles.forEach((item, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'attach-chip';
+        chip.innerHTML = `📎 ${item.name} `;
+        const x = document.createElement('button');
+        x.textContent = '✕';
+        x.onclick = () => { attachedFiles.splice(idx, 1); renderAttachments(); };
+        chip.appendChild(x);
+        bar.appendChild(chip);
+      });
+    }
+
+    function addAttachment(fullPath, name) {
+      if (!attachedFiles.some((f) => f.path === fullPath)) {
+        attachedFiles.push({ path: fullPath, name });
+        renderAttachments();
+      }
+      showToast('Đã đính kèm vào khung chat!');
+      document.getElementById('chatInput').focus();
+    }
+
+    function clearChat() {
+      document.getElementById('chatBox').innerHTML =
+        '<div class="msg ai">Đã xóa khung chat. Sẵn sàng nhận tin nhắn mới!</div>';
+    }
+
+    function appendMsg(role, text) {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+      return div;
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chatInput');
+      const btn = document.getElementById('btnSendChat');
+      const box = document.getElementById('chatBox');
+      const message = input.value.trim();
+      const paths = attachedFiles.map((f) => f.path);
+      if (!message && paths.length === 0) return;
+
+      const label = paths.length
+        ? `${message}${message ? '\n' : ''}[Đính kèm: ${attachedFiles.map((f) => f.name).join(', ')}]`
+        : message;
+      appendMsg('user', label);
+      input.value = '';
+      attachedFiles.length = 0;
+      renderAttachments();
+
+      const aiEl = appendMsg('ai', '⏳ Đang phản hồi...');
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, attachments: paths }),
+        });
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let fullText = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            const payload = line.slice(6).trim();
+            if (payload === '[DONE]') continue;
+            try {
+              const obj = JSON.parse(payload);
+              if (obj.text) {
+                fullText += obj.text;
+                aiEl.textContent = fullText;
+                box.scrollTop = box.scrollHeight;
+              }
+            } catch {}
+          }
+        }
+        if (!fullText) aiEl.textContent = '(Không có phản hồi)';
+      } catch (e) {
+        aiEl.textContent = 'Lỗi: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('chatInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChat();
+      }
+    });
 
     document.getElementById('cmdInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') runCommand();

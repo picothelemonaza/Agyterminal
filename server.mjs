@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -103,6 +103,82 @@ const server = http.createServer(async (req, res) => {
           });
         },
       );
+    }
+
+    // 1c. Chat with Agy (headless SSE streaming)
+    if (req.method === 'POST' && pathname === '/api/chat') {
+      const raw = await readBody(req, 2 * 1024 * 1024);
+      const { message, attachments = [], model = '' } = JSON.parse(raw.toString('utf8') || '{}');
+      const msg = String(message || '').trim();
+      if (!msg && attachments.length === 0) {
+        return sendJson(res, 400, { ok: false, error: 'Chưa nhập tin nhắn.' });
+      }
+
+      const attachBlock =
+        Array.isArray(attachments) && attachments.length > 0
+          ? `\n\n[Đính kèm file/ảnh trong Termux để đọc]:\n${attachments.map((p) => `- ${p}`).join('\n')}`
+          : '';
+      const fullPrompt = `${msg}${attachBlock}`.trim();
+
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      });
+
+      const args = ['--output-format', 'stream-json'];
+      if (model) args.push('--model', String(model));
+      args.push('--print', fullPrompt);
+
+      const child = spawn('agy', args, { cwd: HOME_DIR, stdio: ['ignore', 'pipe', 'pipe'] });
+      let buf = '';
+      let sentAny = false;
+
+      const sendEvent = (obj) => {
+        if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`);
+      };
+
+      child.stdout.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          try {
+            const ev = JSON.parse(trimmed);
+            if (ev?.step_type === 'agent_response' && ev?.step_update?.text_delta) {
+              sentAny = true;
+              sendEvent({ text: ev.step_update.text_delta });
+            } else if (!sentAny && ev?.result?.response) {
+              sentAny = true;
+              sendEvent({ text: ev.result.response });
+            }
+          } catch {
+            // ignore non-JSON lines
+          }
+        }
+      });
+
+      let errBuf = '';
+      child.stderr.on('data', (c) => { errBuf += c.toString('utf8'); });
+
+      child.on('close', (code) => {
+        if (!sentAny && errBuf.trim()) {
+          sendEvent({ text: errBuf.trim() });
+        } else if (!sentAny && code !== 0) {
+          sendEvent({ text: `(agy thoát với mã ${code})` });
+        }
+        if (!res.writableEnded) {
+          res.write('data: [DONE]\n\n');
+          res.end();
+        }
+      });
+
+      res.on('close', () => {
+        if (!res.writableEnded) child.kill('SIGTERM');
+      });
+      return;
     }
 
     // 2. Run Termux command
