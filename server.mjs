@@ -245,6 +245,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
+server.listen(PORT, () => {
   console.log(`Termux GUI đang chạy tại http://localhost:${PORT}`);
 });

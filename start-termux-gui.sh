@@ -14,13 +14,16 @@ for pid in $(pgrep -f "node.*server.mjs" 2>/dev/null || true); do
 done
 
 cd "$APP_DIR"
-nohup node server.mjs > "$LOG_FILE" 2>&1 &
+setsid node server.mjs > "$LOG_FILE" 2>&1 < /dev/null &
+disown 2>/dev/null || true
 
 for i in $(seq 1 20); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/api/info" || true)
   if [ "$code" = "200" ]; then
     echo "TERMUX_GUI_$PORT=200"
-    if command -v termux-open-url >/dev/null 2>&1; then
+    if command -v am >/dev/null 2>&1; then
+      am start -a android.intent.action.VIEW -d "http://localhost:$PORT" >/dev/null 2>&1 || true
+    elif command -v termux-open-url >/dev/null 2>&1; then
       termux-open-url "http://localhost:$PORT" >/dev/null 2>&1 || true
     fi
     exit 0
