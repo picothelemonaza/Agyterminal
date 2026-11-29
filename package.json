@@ -1,0 +1,9 @@
+{
+  "name": "termux-gui",
+  "version": "1.0.0",
+  "description": "Giao diện web tiếng Việt (localhost GUI) cho Termux — chạy lệnh, tải File & Ảnh để Termux đọc dễ dàng.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

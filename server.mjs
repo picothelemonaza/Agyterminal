@@ -1,0 +1,250 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { exec } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3010);
+const HOME_DIR = os.homedir();
+const UPLOAD_DIR = path.join(HOME_DIR, 'termux-gui', 'uploads');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function sanitizeFilename(name) {
+  const base = path.basename(String(name || 'file'));
+  return base.replace(/[^\p{L}\p{N}._\- ]/gu, '_').trim() || `file_${Date.now()}`;
+}
+
+function readBody(req, maxBytes = 50 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('File quá lớn (tối đa 50MB).'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function getMimeType(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  const map = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.txt': 'text/plain; charset=utf-8',
+    '.md': 'text/plain; charset=utf-8',
+    '.pdf': 'application/pdf',
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+function isImageExt(filePath) {
+  return ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg'].includes(
+    path.extname(filePath).toLowerCase(),
+  );
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || '/', `http://localhost:${PORT}`);
+    const pathname = url.pathname;
+
+    // 1. Health / Info
+    if (req.method === 'GET' && pathname === '/api/info') {
+      return sendJson(res, 200, {
+        ok: true,
+        homeDir: HOME_DIR,
+        uploadDir: UPLOAD_DIR,
+        cwd: process.cwd(),
+        port: PORT,
+      });
+    }
+
+    // 1b. Check Agy usage via headless /usage
+    if ((req.method === 'GET' || req.method === 'POST') && pathname === '/api/agy-usage') {
+      return exec(
+        'agy --print "/usage"',
+        { cwd: HOME_DIR, timeout: 45000, maxBuffer: 2 * 1024 * 1024, shell: 'bash' },
+        (err, stdout, stderr) => {
+          sendJson(res, 200, {
+            ok: !err,
+            code: err ? err.code ?? 1 : 0,
+            output: (stdout || '').trim() || (stderr || '').trim() || (err ? err.message : 'Không có dữ liệu.'),
+            stderr: (stderr || '').trim(),
+          });
+        },
+      );
+    }
+
+    // 2. Run Termux command
+    if (req.method === 'POST' && pathname === '/api/exec') {
+      const raw = await readBody(req, 1024 * 1024);
+      const { command, cwd } = JSON.parse(raw.toString('utf8') || '{}');
+      const cmd = String(command || '').trim();
+      if (!cmd) return sendJson(res, 400, { ok: false, error: 'Chưa nhập lệnh.' });
+
+      const targetCwd = cwd && fs.existsSync(cwd) ? cwd : HOME_DIR;
+      return exec(
+        cmd,
+        { cwd: targetCwd, timeout: 30000, maxBuffer: 5 * 1024 * 1024, shell: 'bash' },
+        (err, stdout, stderr) => {
+          sendJson(res, 200, {
+            ok: !err,
+            code: err ? err.code ?? 1 : 0,
+            stdout: stdout || '',
+            stderr: stderr || (err && !stderr ? err.message : ''),
+            cwd: targetCwd,
+          });
+        },
+      );
+    }
+
+    // 3. List uploaded files
+    if (req.method === 'GET' && pathname === '/api/files') {
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+      const entries = fs.readdirSync(UPLOAD_DIR, { withFileTypes: true });
+      const files = entries
+        .filter((e) => e.isFile())
+        .map((e) => {
+          const fullPath = path.join(UPLOAD_DIR, e.name);
+          const stat = fs.statSync(fullPath);
+          return {
+            name: e.name,
+            path: fullPath,
+            size: stat.size,
+            mtime: stat.mtimeMs,
+            isImage: isImageExt(e.name),
+            url: `/uploads/${encodeURIComponent(e.name)}`,
+          };
+        })
+        .sort((a, b) => b.mtime - a.mtime);
+      return sendJson(res, 200, { ok: true, uploadDir: UPLOAD_DIR, files });
+    }
+
+    // 4. Upload file or image (JSON base64 or raw binary with X-Filename)
+    if (req.method === 'POST' && pathname === '/api/upload') {
+      const contentType = req.headers['content-type'] || '';
+      let filename = '';
+      let buffer;
+
+      if (contentType.includes('application/json')) {
+        const raw = await readBody(req);
+        const body = JSON.parse(raw.toString('utf8') || '{}');
+        filename = sanitizeFilename(body.name || `upload_${Date.now()}`);
+        const base64 = String(body.dataBase64 || '').replace(/^data:[^;]+;base64,/, '');
+        buffer = Buffer.from(base64, 'base64');
+      } else {
+        const headerName = req.headers['x-filename']
+          ? decodeURIComponent(String(req.headers['x-filename']))
+          : `upload_${Date.now()}`;
+        filename = sanitizeFilename(headerName);
+        buffer = await readBody(req);
+      }
+
+      if (!buffer || buffer.length === 0) {
+        return sendJson(res, 400, { ok: false, error: 'File rỗng.' });
+      }
+
+      let finalName = filename;
+      let fullPath = path.join(UPLOAD_DIR, finalName);
+      if (fs.existsSync(fullPath)) {
+        const ext = path.extname(filename);
+        const stem = path.basename(filename, ext);
+        finalName = `${stem}_${Date.now()}${ext}`;
+        fullPath = path.join(UPLOAD_DIR, finalName);
+      }
+
+      fs.writeFileSync(fullPath, buffer);
+      return sendJson(res, 200, {
+        ok: true,
+        file: {
+          name: finalName,
+          path: fullPath,
+          size: buffer.length,
+          isImage: isImageExt(finalName),
+          url: `/uploads/${encodeURIComponent(finalName)}`,
+        },
+      });
+    }
+
+    // 5. Read text file content
+    if (req.method === 'GET' && pathname === '/api/file-content') {
+      const name = sanitizeFilename(url.searchParams.get('name') || '');
+      const fullPath = path.join(UPLOAD_DIR, name);
+      if (!fs.existsSync(fullPath)) {
+        return sendJson(res, 404, { ok: false, error: 'Không tìm thấy file.' });
+      }
+      const content = fs.readFileSync(fullPath, 'utf8').slice(0, 200_000);
+      return sendJson(res, 200, { ok: true, name, path: fullPath, content });
+    }
+
+    // 6. Delete uploaded file
+    if (req.method === 'DELETE' && pathname === '/api/files') {
+      const name = sanitizeFilename(url.searchParams.get('name') || '');
+      const fullPath = path.join(UPLOAD_DIR, name);
+      if (!fs.existsSync(fullPath)) {
+        return sendJson(res, 404, { ok: false, error: 'Không tìm thấy file.' });
+      }
+      fs.unlinkSync(fullPath);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 7. Serve uploaded files
+    if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
+      const name = sanitizeFilename(decodeURIComponent(pathname.slice('/uploads/'.length)));
+      const fullPath = path.join(UPLOAD_DIR, name);
+      if (!fs.existsSync(fullPath)) {
+        res.writeHead(404);
+        return res.end('Not found');
+      }
+      res.writeHead(200, { 'Content-Type': getMimeType(fullPath) });
+      return fs.createReadStream(fullPath).pipe(res);
+    }
+
+    // 8. Serve static UI
+    const targetFile = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    const staticPath = path.join(PUBLIC_DIR, targetFile);
+    if (staticPath.startsWith(PUBLIC_DIR) && fs.existsSync(staticPath) && fs.statSync(staticPath).isFile()) {
+      res.writeHead(200, { 'Content-Type': getMimeType(staticPath) });
+      return fs.createReadStream(staticPath).pipe(res);
+    }
+
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404 Không tìm thấy');
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: err?.message || 'Lỗi máy chủ' });
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Termux GUI đang chạy tại http://localhost:${PORT}`);
+});

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Termux GUI — Giao diện Tiếng Việt</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --green: #22c55e;
+      --purple: #a855f7;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 16px 20px;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.3rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 1.08rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin: -6px 0 12px 0;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    button, .btn-label {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+      color: #0f172a;
+      background: var(--primary);
+    }
+    button:active, .btn-label:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-green { background: var(--green); color: #052e16; }
+    .btn-purple { background: var(--purple); color: #ffffff; }
+    .btn-secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.94rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    input[type="file"] { display: none; }
+    pre {
+      margin: 12px 0 0 0;
+      padding: 14px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.86rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #e2e8f0;
+      max-height: 360px;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.45);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .dropzone.drag {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .file-list {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .file-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .file-thumb {
+      width: 100%;
+      height: 140px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #1e293b;
+    }
+    .file-name {
+      font-weight: 600;
+      font-size: 0.9rem;
+      word-break: break-all;
+    }
+    .file-path {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+      word-break: break-all;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #22c55e;
+      color: #052e16;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 780px;
+      width: 100%;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 10px;
+    }
+    .modal img {
+      max-width: 100%;
+      max-height: 65vh;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📱 Termux GUI <span class="badge">Localhost đang chạy</span></h1>
+      <div class="sub" style="margin:0" id="infoText">Đang tải thông tin Termux...</div>
+    </header>
+
+    <!-- 1. Kiểm tra Usage Agy -->
+    <section class="card">
+      <h2>
+        <span>⚡ Kiểm tra Usage Agy</span>
+        <button id="btnUsage" class="btn-purple" onclick="checkAgyUsage()">Kiểm tra /usage</button>
+      </h2>
+      <p class="sub">Gửi lệnh headless <code>agy --print "/usage"</code> để xem hạn mức sử dụng hiện tại.</p>
+      <pre id="usageOutput">Nhấn nút "Kiểm tra /usage" để lấy thông tin...</pre>
+    </section>
+
+    <!-- 2. Tải File & Ảnh vào Termux -->
+    <section class="card">
+      <h2>
+        <span>📂 Thêm File & Ảnh cho Termux đọc</span>
+        <button class="btn-secondary btn-sm" onclick="loadFiles()">↻ Làm mới</button>
+      </h2>
+      <p class="sub">File tải lên sẽ lưu vào <code>~/termux-gui/uploads/</code>. Bạn chỉ cần nhấn <b>Copy đường dẫn</b> rồi dán cho Termux / AI đọc.</p>
+
+      <div class="dropzone" id="dropzone">
+        <div class="row" style="justify-content:center;">
+          <label class="btn-label btn-green">
+            📄 Chọn File
+            <input type="file" id="fileInput" multiple />
+          </label>
+          <label class="btn-label">
+            🖼️ Chọn Ảnh
+            <input type="file" id="imageInput" accept="image/*" multiple />
+          </label>
+        </div>
+        <p class="sub" style="margin:10px 0 0 0;">Hoặc kéo thả File / Ảnh trực tiếp vào khung này</p>
+      </div>
+
+      <div id="fileList" class="file-list"></div>
+    </section>
+
+    <!-- 3. Bảng điều khiển Termux -->
+    <section class="card">
+      <h2>💻 Chạy lệnh Termux</h2>
+      <div class="row" style="margin-bottom:10px;">
+        <button class="btn-secondary btn-sm" onclick="quickCmd('ls -la')">📁 Xem thư mục</button>
+        <button class="btn-secondary btn-sm" onclick="quickCmd('pwd')">📍 Vị trí hiện tại</button>
+        <button class="btn-secondary btn-sm" onclick="quickCmd('df -h')">💾 Dung lượng</button>
+        <button class="btn-secondary btn-sm" onclick="quickCmd('ps aux | head -n 20')">⚙️ Tiến trình</button>
+        <button class="btn-secondary btn-sm" onclick="quickCmd('ls -la ~/termux-gui/uploads')">🖼️ Xem uploads</button>
+      </div>
+      <div class="row">
+        <input type="text" id="cmdInput" placeholder="Nhập lệnh Termux (ví dụ: ls -la, git status)..." />
+        <button id="btnRun" onclick="runCommand()">▶ Chạy lệnh</button>
+      </div>
+      <pre id="cmdOutput">Sẵn sàng nhận lệnh...</pre>
+    </section>
+  </div>
+
+  <div id="toast" class="toast">Đã sao chép!</div>
+
+  <div id="modalBackdrop" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between;">
+        <strong id="modalTitle">Xem trước</strong>
+        <button class="btn-secondary btn-sm" onclick="closeModal()">✕ Đóng</button>
+      </div>
+      <div id="modalBody" style="overflow:auto;"></div>
+    </div>
+  </div>
+
+  <script>
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Đã copy đường dẫn!');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('Đã copy đường dẫn!');
+      }
+    }
+
+    async function loadInfo() {
+      try {
+        const res = await fetch('/api/info');
+        const data = await res.json();
+        document.getElementById('infoText').textContent = `Thư mục lưu: ${data.uploadDir}`;
+      } catch {
+        document.getElementById('infoText').textContent = 'Không kết nối được máy chủ';
+      }
+    }
+
+    async function checkAgyUsage() {
+      const btn = document.getElementById('btnUsage');
+      const out = document.getElementById('usageOutput');
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang lấy /usage...';
+      out.textContent = 'Đang chạy headless agy --print "/usage", vui lòng đợi vài giây...';
+      try {
+        const res = await fetch('/api/agy-usage', { method: 'POST' });
+        const data = await res.json();
+        out.textContent = data.output || '(Trống)';
+      } catch (e) {
+        out.textContent = 'Lỗi: ' + e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Kiểm tra /usage';
+      }
+    }
+
+    async function uploadFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      for (const file of fileList) {
+        const buf = await file.arrayBuffer();
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Filename': encodeURIComponent(file.name),
+          },
+          body: buf,
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast(`Đã tải lên: ${data.file.name}`);
+        } else {
+          showToast(`Lỗi tải ${file.name}: ${data.error || ''}`);
+        }
+      }
+      loadFiles();
+    }
+
+    async function loadFiles() {
+      const box = document.getElementById('fileList');
+      try {
+        const res = await fetch('/api/files');
+        const data = await res.json();
+        if (!data.files || data.files.length === 0) {
+          box.innerHTML = '<div class="sub" style="margin:0">Chưa có File hoặc Ảnh nào được tải lên.</div>';
+          return;
+        }
+        box.innerHTML = '';
+        for (const f of data.files) {
+          const item = document.createElement('div');
+          item.className = 'file-item';
+
+          if (f.isImage) {
+            const img = document.createElement('img');
+            img.src = f.url;
+            img.className = 'file-thumb';
+            img.alt = f.name;
+            img.onclick = () => previewImage(f);
+            item.appendChild(img);
+          }
+
+          const name = document.createElement('div');
+          name.className = 'file-name';
+          name.textContent = `${f.isImage ? '🖼️' : '📄'} ${f.name} (${formatSize(f.size)})`;
+          item.appendChild(name);
+
+          const p = document.createElement('div');
+          p.className = 'file-path';
+          p.textContent = f.path;
+          item.appendChild(p);
+
+          const actions = document.createElement('div');
+          actions.className = 'row';
+
+          const btnCopy = document.createElement('button');
+          btnCopy.className = 'btn-sm';
+          btnCopy.textContent = '📋 Copy đường dẫn';
+          btnCopy.onclick = () => copyText(f.path);
+          actions.appendChild(btnCopy);
+
+          const btnView = document.createElement('button');
+          btnView.className = 'btn-secondary btn-sm';
+          btnView.textContent = '👁️ Xem';
+          btnView.onclick = () => (f.isImage ? previewImage(f) : previewText(f));
+          actions.appendChild(btnView);
+
+          const btnDel = document.createElement('button');
+          btnDel.className = 'btn-danger';
+          btnDel.textContent = '🗑️ Xóa';
+          btnDel.onclick = async () => {
+            await fetch(`/api/files?name=${encodeURIComponent(f.name)}`, { method: 'DELETE' });
+            showToast('Đã xóa ' + f.name);
+            loadFiles();
+          };
+          actions.appendChild(btnDel);
+
+          item.appendChild(actions);
+          box.appendChild(item);
+        }
+      } catch (e) {
+        box.innerHTML = `<div class="sub">Lỗi tải danh sách: ${e.message}</div>`;
+      }
+    }
+
+    function previewImage(f) {
+      document.getElementById('modalTitle').textContent = f.name;
+      document.getElementById('modalBody').innerHTML = `<img src="${f.url}" alt="${f.name}" />`;
+      document.getElementById('modalBackdrop').classList.add('open');
+    }
+
+    async function previewText(f) {
+      document.getElementById('modalTitle').textContent = f.name;
+      const body = document.getElementById('modalBody');
+      body.innerHTML = '<pre>Đang đọc nội dung...</pre>';
+      document.getElementById('modalBackdrop').classList.add('open');
+      try {
+        const res = await fetch(`/api/file-content?name=${encodeURIComponent(f.name)}`);
+        const data = await res.json();
+        const pre = document.createElement('pre');
+        pre.textContent = data.content || '(File rỗng)';
+        body.innerHTML = '';
+        body.appendChild(pre);
+      } catch (e) {
+        body.innerHTML = `<pre>Lỗi: ${e.message}</pre>`;
+      }
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    function quickCmd(cmd) {
+      document.getElementById('cmdInput').value = cmd;
+      runCommand();
+    }
+
+    async function runCommand() {
+      const input = document.getElementById('cmdInput');
+      const out = document.getElementById('cmdOutput');
+      const btn = document.getElementById('btnRun');
+      const command = input.value.trim();
+      if (!command) return;
+
+      btn.disabled = true;
+      out.textContent = `$ ${command}\nĐang chạy...`;
+      try {
+        const res = await fetch('/api/exec', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command }),
+        });
+        const data = await res.json();
+        const combined = [data.stdout, data.stderr].filter(Boolean).join('\n');
+        out.textContent = `$ ${command}\n${combined || '(Hoàn tất, không có đầu ra)'}`;
+      } catch (e) {
+        out.textContent = 'Lỗi: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('cmdInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') runCommand();
+    });
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      uploadFiles(e.target.files);
+      e.target.value = '';
+    });
+    document.getElementById('imageInput').addEventListener('change', (e) => {
+      uploadFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    const dz = document.getElementById('dropzone');
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dz.classList.remove('drag');
+      uploadFiles(e.dataTransfer.files);
+    });
+
+    loadInfo();
+    loadFiles();
+  </script>
+</body>
+</html>
