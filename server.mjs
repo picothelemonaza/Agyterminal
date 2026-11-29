@@ -118,7 +118,12 @@ const server = http.createServer(async (req, res) => {
         Array.isArray(attachments) && attachments.length > 0
           ? `\n\n[Đính kèm ${attachments.length} file trong Termux để đọc]:\n${attachments.map((p) => `- ${p}`).join('\n')}`
           : '';
-      const fullPrompt = `${msg}${attachBlock}`.trim();
+      const isSlash = msg.startsWith('/');
+      const viPrefix =
+        !conversationId && !isSlash
+          ? '[Luôn trả lời bằng tiếng Việt tự nhiên, rõ ràng, dễ hiểu.]\n\n'
+          : '';
+      const fullPrompt = `${viPrefix}${msg}${attachBlock}`.trim();
 
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
